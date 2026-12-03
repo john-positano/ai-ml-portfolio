@@ -1,6 +1,9 @@
 from urllib import request
 from re import split, sub
 from pathlib import Path
+from importlib.metadata import version
+
+import tiktoken
 
 ASSETS_FOLDER_PATH = Path(__file__).resolve().parent.parent / "assets"
 
@@ -21,6 +24,19 @@ def get_short_story():
 
 	return raw_text
 
+def create_vocab():
+	raw_text = get_short_story()
+
+	preprocessed = split(r'([,.:;?_!"()\']|--|\s)', raw_text)
+	preprocessed = [item.strip() for item in preprocessed if item.strip()]
+
+	all_words = sorted(set(preprocessed))
+	all_words.extend(["<|endoftext|>", "<|unk|>"])
+	vocab_size = len(all_words)
+	vocab = {token:integer for integer, token in enumerate(all_words)}
+
+	return vocab	
+
 class SimpleTokenizerV1:
 	def __init__(self, vocab):
 		self.str_to_int = vocab
@@ -35,6 +51,23 @@ class SimpleTokenizerV1:
 	def decode(self, ids):
 		text = " ".join([self.int_to_str[i] for i in ids])
 		text = sub(r'\s+([,.?!"()\'])', r'\1', text)
+		return text
+
+class SimpleTokenizerV2:
+	def __init__(self, vocab):
+		self.str_to_int = vocab
+		self.int_to_str = {i:s for s, i in vocab.items()}
+
+	def encode(self, text):
+		preprocessed = split(r'([,.:;?_!"()\']|--|\s)', text)
+		preprocessed = [item.strip() for item in preprocessed if item.strip()]
+		preprocessed = [item if item in self.str_to_int else "<|unk|>" for item in preprocessed]
+		ids = [self.str_to_int[s] for s in preprocessed]
+		return ids
+
+	def decode(self, ids):
+		text = " ".join([self.int_to_str[i] for i in ids])
+		text = sub(r'\s+([,.:;?!"()\'])', r'\1', text)
 		return text
 
 
@@ -66,14 +99,7 @@ def short_story_2():
 	print(preprocessed[:30])
 
 def short_story_tokens():
-	raw_text = get_short_story()
-
-	preprocessed = split(r'([,.:;?_!"()\']|--|\s)', raw_text)
-	preprocessed = [item.strip() for item in preprocessed if item.strip()]
-
-	all_words = sorted(set(preprocessed))
-	vocab_size = len(all_words)
-	vocab = {token:integer for integer, token in enumerate(all_words)}
+	vocab = create_vocab()
 
 	# for i, item in enumerate(vocab.items()):
 		# print(item)
@@ -85,4 +111,52 @@ def short_story_tokens():
 	print(ids)
 	print(tokenizer.decode(ids))
 
-short_story_tokens()
+	text = "Hello, do you like tea?"
+	print(tokenizer.decode(text))
+
+def text_sample_tokens():
+	text1 = "Hello, do you like tea?"
+	text2 = "In the sunlit terraces of the palace."
+	text = " <|endoftext|> ".join((text1, text2))
+	print(text)
+
+	vocab = create_vocab()
+	tokenizer = SimpleTokenizerV2(vocab)
+	
+	print(tokenizer.encode(text))
+	print(tokenizer.decode(tokenizer.encode(text)))
+
+def tiktoken_demo():
+	print("tiktoken version:", version("tiktoken"))
+	tokenizer = tiktoken.get_encoding("gpt2")
+
+	text = (
+		"Hello, do you like tea? <|endoftext|> In the sunlit terraces"
+		"of someunknownPlace."
+	)
+
+	integers = tokenizer.encode(text, allowed_special={"<|endoftext|>"})
+	print(integers)
+
+	strings = tokenizer.decode(integers)
+	print(strings)
+
+def exercise_2_1():
+	tokenizer = tiktoken.get_encoding("gpt2")
+	text = "Akwirw ier"
+	
+	integers = tokenizer.encode(text)
+	print(integers)
+	
+	strings = tokenizer.decode(integers)
+	print(strings)
+
+def the_verdict_w_tiktoken():
+	tokenizer = tiktoken.get_encoding("gpt2")
+	raw_text = get_short_story()
+	encoded_text = tokenizer.encode(raw_text)
+	print(len(encoded_text))
+
+	encoded_sample = encoded_text[50:]
+
+the_verdict_w_tiktoken()
